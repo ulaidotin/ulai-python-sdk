@@ -30,6 +30,7 @@ class JoinInfo(BaseModel):
     node: NodeInfo
     webrtc_url: Optional[str] = None
     ws_url: Optional[str] = None
+    wt_url: Optional[str] = None
     events_token: Optional[str] = None
 
 
