@@ -15,6 +15,8 @@ from .models.sessions import (
     Session as Session,
     JoinInfo as JoinInfo,
     NodeInfo as NodeInfo,
+    SessionInfo as SessionInfo,
+    Participant as Participant,
 )
 
 # Agents live in their own SDK, ulai-agents (https://github.com/ulaidotin/agent-sdk-python).
@@ -32,4 +34,6 @@ __all__ = [
     "Session",
     "JoinInfo",
     "NodeInfo",
+    "SessionInfo",
+    "Participant",
 ]
