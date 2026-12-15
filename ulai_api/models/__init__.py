@@ -15,6 +15,8 @@ from .sessions import (
     Session,
     JoinInfo,
     NodeInfo,
+    SessionInfo,
+    Participant,
 )
 
 __all__ = [
@@ -29,5 +31,7 @@ __all__ = [
     "Session",
     "JoinInfo",
     "NodeInfo",
+    "SessionInfo",
+    "Participant",
     "OriginateCallRequest"
 ]

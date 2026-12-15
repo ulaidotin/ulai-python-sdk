@@ -1,20 +1,98 @@
 import httpx
-from typing import Dict, Optional
-from ..models.sessions import Session, JoinInfo, ParticipantKind, SIPDirection
+from typing import Any, Dict, List, Optional
+from ..models.sessions import Session, SessionInfo, JoinInfo, Participant, ParticipantKind, SIPDirection
+
+_UNSET: Any = object()
 
 class SessionService:
     def __init__(self, client: httpx.AsyncClient):
         self._client = client
 
-    async def create(self, max_participants: int = 8, metadata: Optional[Dict[str, str]] = None) -> str:
-        """Provisions a new room and returns its session ID."""
-        payload = {"max_participants": max_participants}
+    async def create(
+        self,
+        max_participants: Optional[int] = None,
+        metadata: Optional[Dict[str, str]] = None,
+        expires_in_seconds: Optional[int] = None,
+    ) -> str:
+        """Provisions a new room and returns its session ID.
+
+        expires_in_seconds: how long the session may run (30 s up to the
+        control plane's maximum, 4 h by default). At the deadline the control
+        plane ends it for everyone with reason "expired"; extend() pushes it
+        out. The control plane will soon require it.
+        max_participants: None means the control plane's default (10).
+        """
+        return (await self.create_info(max_participants, metadata, expires_in_seconds)).session_id
+
+    async def create_info(
+        self,
+        max_participants: Optional[int] = None,
+        metadata: Optional[Dict[str, str]] = None,
+        expires_in_seconds: Optional[int] = None,
+    ) -> SessionInfo:
+        """Like create(), also returning the deadline and size."""
+        payload: Dict[str, Any] = {}
+        if max_participants is not None:
+            payload["max_participants"] = max_participants
+        if expires_in_seconds is not None:
+            payload["expires_in_seconds"] = int(expires_in_seconds)
         if metadata:
             payload["metadata"] = metadata
-            
+
         resp = await self._client.post("/api/v1/sessions", json=payload)
         resp.raise_for_status()
-        return resp.json()["session_id"]
+        return SessionInfo(**resp.json())
+
+    async def extend(self, session_id: str, expires_in_seconds: int):
+        """Moves a live session's deadline to now + expires_in_seconds (later
+        only, never past the maximum duration from creation). Returns the new
+        deadline."""
+        resp = await self._client.post(
+            f"/api/v1/sessions/{session_id}/extend",
+            json={"expires_in_seconds": int(expires_in_seconds)},
+        )
+        resp.raise_for_status()
+        return SessionInfo(**resp.json()).expires_at
+
+    async def list_participants(
+        self,
+        session_id: str,
+        role: Optional[str] = None,
+        kind: Optional[str] = None,
+        status: Optional[str] = None,
+        participant_id: Optional[str] = None,
+    ) -> List[Participant]:
+        """Returns the session's connections (oldest join first) with role,
+        display name and SSRC, e.g. for a recorder to label what it hears."""
+        params = {k: v for k, v in {
+            "role": role, "kind": kind, "status": status, "participant_id": participant_id,
+        }.items() if v}
+        resp = await self._client.get(f"/api/v1/sessions/{session_id}/participants", params=params)
+        resp.raise_for_status()
+        return [Participant(**p) for p in resp.json().get("participants") or []]
+
+    async def update_participant(
+        self,
+        session_id: str,
+        participant_id: str,
+        role: Optional[str] = _UNSET,
+        display_name: Optional[str] = _UNSET,
+        tags: Optional[List[str]] = _UNSET,
+    ) -> List[Participant]:
+        """Changes a participant's labels (every connection of it); omitted
+        arguments are left as they are."""
+        payload: Dict[str, Any] = {}
+        if role is not _UNSET:
+            payload["role"] = role or ""
+        if display_name is not _UNSET:
+            payload["display_name"] = display_name or ""
+        if tags is not _UNSET:
+            payload["tags"] = list(tags or [])
+        resp = await self._client.patch(
+            f"/api/v1/sessions/{session_id}/participants/{participant_id}", json=payload,
+        )
+        resp.raise_for_status()
+        return [Participant(**p) for p in resp.json().get("participants") or []]
 
     async def get(self, session_id: str) -> Session:
         """Fetches the current state of a session."""
@@ -31,7 +109,10 @@ class SessionService:
         sip_direction: Optional[SIPDirection] = None,
         can_publish: Optional[bool] = None,
         can_subscribe: Optional[bool] = None,
-        metadata: Optional[Dict[str, str]] = None
+        metadata: Optional[Dict[str, str]] = None,
+        role: Optional[str] = None,
+        display_name: Optional[str] = None,
+        tags: Optional[List[str]] = None,
     ) -> JoinInfo:
         """Joins an existing session and returns connection tickets."""
         
@@ -56,7 +137,13 @@ class SessionService:
             payload["can_subscribe"] = can_subscribe
         if metadata:
             payload["metadata"] = metadata
-            
+        if role:
+            payload["role"] = role
+        if display_name:
+            payload["display_name"] = display_name
+        if tags:
+            payload["tags"] = list(tags)
+
         resp = await self._client.post(f"/api/v1/sessions/{session_id}/join", json=payload)
         resp.raise_for_status()
         return JoinInfo(**resp.json())
