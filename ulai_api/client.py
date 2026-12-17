@@ -5,6 +5,7 @@ from typing import Optional, Any
 from .services.sip import DEFAULT_SIP_ORIGINATE_URL, SIPService
 from .services.dispatch import DispatchService
 from .services.sessions import SessionService
+from .services.routing import RoutingService
 
 class UlaiClient:
     def __init__(
@@ -57,6 +58,7 @@ class UlaiClient:
         self.sip = SIPService(self._backend_client, self.project_id, originate_url=self.sip_originate_url)
         self.dispatch = DispatchService(self._backend_client, self.project_id)
         self.sessions = SessionService(self._cp_client)
+        self.routing = RoutingService(self._cp_client)
 
         return self
 

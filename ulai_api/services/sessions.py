@@ -1,6 +1,7 @@
 import httpx
 from typing import Any, Dict, List, Optional
 from ..models.sessions import Session, SessionInfo, JoinInfo, Participant, ParticipantKind, SIPDirection
+from ..models.routing import JoinRouting, RoutingPolicy, Selector, _sel
 
 _UNSET: Any = object()
 
@@ -13,6 +14,7 @@ class SessionService:
         max_participants: Optional[int] = None,
         metadata: Optional[Dict[str, str]] = None,
         expires_in_seconds: Optional[int] = None,
+        routing: Optional[RoutingPolicy] = None,
     ) -> str:
         """Provisions a new room and returns its session ID.
 
@@ -21,14 +23,16 @@ class SessionService:
         plane ends it for everyone with reason "expired"; extend() pushes it
         out. The control plane will soon require it.
         max_participants: None means the control plane's default (10).
+        routing: initial audio routing policy (see RoutingService).
         """
-        return (await self.create_info(max_participants, metadata, expires_in_seconds)).session_id
+        return (await self.create_info(max_participants, metadata, expires_in_seconds, routing)).session_id
 
     async def create_info(
         self,
         max_participants: Optional[int] = None,
         metadata: Optional[Dict[str, str]] = None,
         expires_in_seconds: Optional[int] = None,
+        routing: Optional[RoutingPolicy] = None,
     ) -> SessionInfo:
         """Like create(), also returning the deadline and size."""
         payload: Dict[str, Any] = {}
@@ -38,6 +42,8 @@ class SessionService:
             payload["expires_in_seconds"] = int(expires_in_seconds)
         if metadata:
             payload["metadata"] = metadata
+        if routing is not None:
+            payload["routing"] = routing.to_json()
 
         resp = await self._client.post("/api/v1/sessions", json=payload)
         resp.raise_for_status()
@@ -61,11 +67,14 @@ class SessionService:
         kind: Optional[str] = None,
         status: Optional[str] = None,
         participant_id: Optional[str] = None,
+        include_routing: bool = False,
     ) -> List[Participant]:
         """Returns the session's connections (oldest join first) with role,
-        display name and SSRC, e.g. for a recorder to label what it hears."""
+        display name and SSRC, e.g. for a recorder to label what it hears.
+        include_routing fills Participant.effective (who hears whom now)."""
         params = {k: v for k, v in {
             "role": role, "kind": kind, "status": status, "participant_id": participant_id,
+            "include": "routing" if include_routing else None,
         }.items() if v}
         resp = await self._client.get(f"/api/v1/sessions/{session_id}/participants", params=params)
         resp.raise_for_status()
@@ -78,9 +87,13 @@ class SessionService:
         role: Optional[str] = _UNSET,
         display_name: Optional[str] = _UNSET,
         tags: Optional[List[str]] = _UNSET,
+        can_publish: Optional[bool] = None,
+        can_subscribe: Optional[bool] = None,
     ) -> List[Participant]:
         """Changes a participant's labels (every connection of it); omitted
-        arguments are left as they are."""
+        arguments are left as they are. can_publish=False is a server mute,
+        can_subscribe=False a server deafen; neither can exceed the join
+        ticket."""
         payload: Dict[str, Any] = {}
         if role is not _UNSET:
             payload["role"] = role or ""
@@ -88,6 +101,10 @@ class SessionService:
             payload["display_name"] = display_name or ""
         if tags is not _UNSET:
             payload["tags"] = list(tags or [])
+        if can_publish is not None:
+            payload["can_publish"] = can_publish
+        if can_subscribe is not None:
+            payload["can_subscribe"] = can_subscribe
         resp = await self._client.patch(
             f"/api/v1/sessions/{session_id}/participants/{participant_id}", json=payload,
         )
@@ -113,8 +130,17 @@ class SessionService:
         role: Optional[str] = None,
         display_name: Optional[str] = None,
         tags: Optional[List[str]] = None,
+        listen_only: bool = False,
+        routing: Optional[JoinRouting] = None,
+        subscription: Optional[Selector] = None,
     ) -> JoinInfo:
-        """Joins an existing session and returns connection tickets."""
+        """Joins an existing session and returns connection tickets.
+
+        listen_only: join silently (hears everyone, nobody hears it), from
+        the first frame; shorthand for routing=JoinRouting(preset="listen_only").
+        routing: join-scoped ephemeral rules, removed when it leaves.
+        subscription: what a self-routed RECORDER/TRANSCRIBER hears (system secret).
+        """
         
         # SIP EXCLUSIVITY LOGIC
         if kind == ParticipantKind.SIP and not sip_direction:
@@ -143,6 +169,12 @@ class SessionService:
             payload["display_name"] = display_name
         if tags:
             payload["tags"] = list(tags)
+        if listen_only and routing is None:
+            routing = JoinRouting(preset="listen_only")
+        if routing is not None:
+            payload["routing"] = routing.to_json()
+        if subscription is not None:
+            payload["subscription"] = _sel(subscription)
 
         resp = await self._client.post(f"/api/v1/sessions/{session_id}/join", json=payload)
         resp.raise_for_status()

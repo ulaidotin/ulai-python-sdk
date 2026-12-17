@@ -17,3 +17,42 @@ join = await client.sessions.join(info.session_id, role="customer", display_name
 for p in await client.sessions.list_participants(info.session_id):
     print(p.ssrc, p.role, p.display_name, p.transport)
 ```
+
+## Audio routing: who hears whom
+
+By default everyone in a session hears everyone. A server-side caller
+(project API key or system secret) can change that during the call; the
+bridge enforces it per audio path.
+
+```python
+from ulai_api import Rule, RoutingPolicy, Selector, is_version_conflict
+
+sid = info.session_id
+# A supervisor joins silently: hears everyone, nobody hears them.
+sup = await client.sessions.join(sid, role="supervisor", listen_only=True)
+
+# Coach the agent without the customer hearing (waits until the bridge applies it).
+await client.routing.whisper(sid, [sup.participant_id], ["agent-1"])
+# Take over: everyone hears the supervisor again.
+await client.routing.barge(sid, sup.participant_id)
+
+# Server mute / deafen (can't exceed the join ticket).
+await client.sessions.update_participant(sid, "cust-1", can_publish=False)
+
+# Who hears whom right now.
+for p in await client.sessions.list_participants(sid, include_routing=True):
+    print(p.participant_id, p.effective.hears, p.effective.heard_by)
+
+# Raw rules: deny beats allow; default "none" silences everyone unless allowed.
+cur = await client.routing.get(sid)
+await client.routing.add_rules(sid, [Rule(action="deny", from_=Selector(roles=["bot"]), to=Selector(roles=["customer"]))],
+                               if_match=cur.version)  # 412 (is_version_conflict) if it changed meanwhile
+```
+
+- Presets: `listen_only`, `whisper`, `barge`, `isolate(pid, hears=None)`, `group(name, members)`.
+- Policy: `get`, `replace(RoutingPolicy(default, rules, join_defaults))`, `add_rules`, `remove_rule`;
+  initial policy via `sessions.create(..., routing=RoutingPolicy(...))`.
+- Recorders/transcribers (RECORDER/TRANSCRIBER kinds) ignore the rules and pick their own audio:
+  `sessions.join(..., subscription=Selector(...))`, later `routing.update_subscription` (system secret).
+- `wait_applied=True` returns once the bridge enforces the change (~2 s cap; `applied=False` means still pending).
+  `is_routing_unsupported(err)`: the session's bridge is too old.

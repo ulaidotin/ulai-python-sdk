@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 from enum import Enum
+from .routing import EffectiveRouting, Selector
 
 
 class ParticipantKind(str, Enum):
@@ -80,3 +81,9 @@ class Participant(BaseModel):
     # prefix on WS/WT/trunk frames).
     ssrc: int = 0
     transport: Optional[str] = None  # webrtc | ws | wt | trunk
+    # Self-routed listeners (RECORDER/TRANSCRIBER) hear what subscription
+    # selects instead of following the session's routing rules.
+    self_routed: bool = False
+    subscription: Optional[Selector] = None
+    # Who it hears / is heard by now; only with include_routing=True.
+    effective: Optional[EffectiveRouting] = None
