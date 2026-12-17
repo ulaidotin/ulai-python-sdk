@@ -19,6 +19,22 @@ from .models.sessions import (
     Participant as Participant,
 )
 
+from .models.routing import (
+    Selector as Selector,
+    Rule as Rule,
+    JoinDefault as JoinDefault,
+    JoinRouting as JoinRouting,
+    RoutingPolicy as RoutingPolicy,
+    Routing as Routing,
+    RoutingResult as RoutingResult,
+    EffectiveRouting as EffectiveRouting,
+)
+from .services.routing import (
+    RoutingService as RoutingService,
+    is_version_conflict as is_version_conflict,
+    is_routing_unsupported as is_routing_unsupported,
+)
+
 # Agents live in their own SDK, ulai-agents (https://github.com/ulaidotin/agent-sdk-python).
 
 __all__ = [
@@ -36,4 +52,15 @@ __all__ = [
     "NodeInfo",
     "SessionInfo",
     "Participant",
+    "Selector",
+    "Rule",
+    "JoinDefault",
+    "JoinRouting",
+    "RoutingPolicy",
+    "Routing",
+    "RoutingResult",
+    "EffectiveRouting",
+    "RoutingService",
+    "is_version_conflict",
+    "is_routing_unsupported",
 ]
