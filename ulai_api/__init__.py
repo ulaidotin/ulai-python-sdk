@@ -22,6 +22,7 @@ from .models.sessions import (
 from .models.routing import (
     Selector as Selector,
     Rule as Rule,
+    VideoRule as VideoRule,
     JoinDefault as JoinDefault,
     JoinRouting as JoinRouting,
     RoutingPolicy as RoutingPolicy,
@@ -33,6 +34,7 @@ from .services.routing import (
     RoutingService as RoutingService,
     is_version_conflict as is_version_conflict,
     is_routing_unsupported as is_routing_unsupported,
+    is_video_unavailable as is_video_unavailable,
 )
 
 # Agents live in their own SDK, ulai-agents (https://github.com/ulaidotin/agent-sdk-python).
@@ -54,6 +56,7 @@ __all__ = [
     "Participant",
     "Selector",
     "Rule",
+    "VideoRule",
     "JoinDefault",
     "JoinRouting",
     "RoutingPolicy",
@@ -63,4 +66,5 @@ __all__ = [
     "RoutingService",
     "is_version_conflict",
     "is_routing_unsupported",
+    "is_video_unavailable",
 ]

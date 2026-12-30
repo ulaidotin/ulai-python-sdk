@@ -18,6 +18,23 @@ for p in await client.sessions.list_participants(info.session_id):
     print(p.ssrc, p.role, p.display_name, p.transport)
 ```
 
+## Video: screen sharing
+
+Optional, and off unless you ask for it. The simple case, where everyone sees
+every shared screen:
+
+```python
+sid = await client.sessions.create(expires_in_seconds=3600, visible_to="all")
+join = await client.sessions.join(sid, can_publish_screen=True)
+```
+
+- Control who sees whom with `RoutingPolicy(video_rules=[VideoRule(...)])`.
+  `None` keeps the stored rules, `[]` removes them.
+- `may_publish_screen=True` allows it for later: turn it on and off with
+  `update_participant(..., can_publish_screen=...)`. Muting someone doesn't stop
+  their share.
+- `is_video_unavailable(err)`: no bridge with video.
+
 ## Audio routing: who hears whom
 
 By default everyone in a session hears everyone. A server-side caller

@@ -33,6 +33,8 @@ class Rule(BaseModel):
     Build with Rule(action=RULE_DENY, from_=Selector(...), to=Selector())."""
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
     id: Optional[str] = None  # assigned by the control plane when empty
+    # What the rule is about; empty means audio. Video has VideoRule.
+    media: List[str] = []
     action: str  # "allow" | "deny"
     from_: Selector = Field(default_factory=Selector, alias="from")
     to: Selector = Field(default_factory=Selector)
@@ -43,10 +45,32 @@ class Rule(BaseModel):
         out = {"action": self.action, "from": _sel(self.from_), "to": _sel(self.to)}
         if self.id:
             out["id"] = self.id
+        if self.media:
+            out["media"] = list(self.media)
         if self.owner:
             out["owner"] = self.owner
         if self.ephemeral:
             out["ephemeral"] = True
+        return out
+
+
+class VideoRule(BaseModel):
+    """Lets viewers matching `to` see the video of participants matching
+    `from_` (or denies it). Deny wins; without a matching allow nobody sees
+    anything. kinds: ["screen"], empty means every kind."""
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+    id: Optional[str] = None
+    action: str = RULE_ALLOW
+    kinds: List[str] = []
+    from_: Selector = Field(default_factory=Selector, alias="from")
+    to: Selector = Field(default_factory=Selector)
+
+    def to_json(self) -> dict:
+        out: dict = {"action": self.action, "from": _sel(self.from_), "to": _sel(self.to)}
+        if self.id:
+            out["id"] = self.id
+        if self.kinds:
+            out["kinds"] = list(self.kinds)
         return out
 
 
@@ -70,10 +94,12 @@ class JoinDefault(BaseModel):
 
 
 class RoutingPolicy(BaseModel):
-    """A whole policy, for replace() or sessions.create(routing=...)."""
+    """A whole policy, for replace() or sessions.create(routing=...).
+    video_rules: None keeps the stored ones, [] removes them all."""
     default: str = ROUTING_DEFAULT_ALL
     rules: List[Rule] = []
     join_defaults: List[JoinDefault] = []
+    video_rules: Optional[List[VideoRule]] = None
 
     def to_json(self) -> dict:
         out: dict = {"default": self.default}
@@ -81,6 +107,8 @@ class RoutingPolicy(BaseModel):
             out["rules"] = [r.to_json() for r in self.rules]
         if self.join_defaults:
             out["join_defaults"] = [d.to_json() for d in self.join_defaults]
+        if self.video_rules is not None:
+            out["video_rules"] = [r.to_json() for r in self.video_rules]
         return out
 
 
@@ -92,6 +120,7 @@ class Routing(BaseModel):
     default: str = ROUTING_DEFAULT_ALL
     rules: List[Rule] = []
     join_defaults: List[JoinDefault] = []
+    video_rules: List[VideoRule] = []
     applied_version: int = 0
 
 
