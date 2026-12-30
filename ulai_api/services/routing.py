@@ -86,6 +86,16 @@ def is_version_conflict(err: BaseException) -> bool:
     return isinstance(err, httpx.HTTPStatusError) and err.response.status_code == 412
 
 
+def is_video_unavailable(err: BaseException) -> bool:
+    """True when no bridge with video is free, or the session's own bridge
+    doesn't have it."""
+    if not isinstance(err, httpx.HTTPStatusError):
+        return False
+    r = err.response
+    return (r.status_code == 409 and "video_unsupported" in r.text
+            or r.status_code == 503 and "video_unavailable" in r.text)
+
+
 def is_routing_unsupported(err: BaseException) -> bool:
     """True when the session's bridge node doesn't support routing yet."""
     return (isinstance(err, httpx.HTTPStatusError) and err.response.status_code == 409

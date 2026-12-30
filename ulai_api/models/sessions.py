@@ -71,6 +71,7 @@ class Participant(BaseModel):
     sip_direction: Optional[str] = None
     can_publish: bool = False
     can_subscribe: bool = False
+    can_publish_screen: bool = False  # may share a screen now
     joined_at: Optional[datetime] = None
     connected_at: Optional[datetime] = None
     metadata: Optional[Dict[str, str]] = None
